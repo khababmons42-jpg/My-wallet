@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>محفظتي</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0f766e">
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:480px;font-family:system-ui,sans-serif;background:#eef2f6;color:#0f172a}
+[hidden]{display:none!important}
+header{background:linear-gradient(135deg,#0f766e,#134e4a);color:#fff;padding:28px 20px 56px;border-radius:0 0 32px 32px;text-align:center}
+#bal{font-size:40px;font-weight:800;margin-top:6px}
+.card{background:#fff;border-radius:20px;padding:18px;margin:14px;box-shadow:0 6px 20px #0f172a14}
+.lift{margin-top:-36px}
+input,button{width:100%;padding:14px;margin-top:10px;border-radius:14px;border:1px solid #cbd5e1;font:inherit}
+button{border:0;background:#0f766e;color:#fff;font-weight:700}
+.alt{background:#b45309}
+.link{background:none;color:#64748b}
+li{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #e2e8f0;list-style:none}
+ul{padding:0;margin:0}
+small{color:#64748b;display:block}
+</style>
+</head>
+<body>
+<section id="login" hidden>
+<header><h2>محفظتي</h2><div>نسخة تجريبية</div></header>
+<div class="card lift">
+<b id="title"></b>
+<input id="phone" type="tel" inputmode="tel" placeholder="رقم الهاتف 09xxxxxxxx" dir="rtl">
+<input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="الرقم السري (4 أرقام)">
+<button onclick="enter()">دخول</button>
+<button class="link" id="reset" onclick="reset()">نسيت الرقم السري</button>
+</div>
+</section>
+<section id="home" hidden>
+<header><div id="who" dir="ltr"></div><div>رصيدك (ج.س)</div><div id="bal"></div></header>
+<div class="card lift">
+<input id="amt" inputmode="decimal" placeholder="المبلغ">
+<input id="to" type="tel" inputmode="tel" placeholder="رقم المستلم (للتحويل)">
+<button onclick="op(1)">إيداع</button>
+<button class="alt" onclick="op(-1)">تحويل</button>
+</div>
+<div class="card"><b>آخر العمليات</b><ul id="list"></ul></div>
+<div class="card"><button class="link" onclick="location.reload()">قفل المحفظة</button></div>
+</section>
+<script>
+var $=function(i){return document.getElementById(i)};
+var user=JSON.parse(localStorage.getItem('wallet2-user')||'null');
+var ops=JSON.parse(localStorage.getItem('wallet2-ops')||'[]');
+function digits(s){return s.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/[\s-]/g,'')}
+function phone(s){var p=digits(s).replace(/^(\+249|00249)/,'0');return /^0[19]\d{8}$/.test(p)?p:null}
+function hash(s){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(function(b){return Array.from(new Uint8Array(b)).join('.')})}
+function enter(){
+  var p=phone($('phone').value),pin=digits($('pin').value);
+  if(!p){alert('اكتب رقم سوداني صحيح من 10 أرقام');return}
+  if(!/^\d{4}$/.test(pin)){alert('الرقم السري 4 أرقام');return}
+  hash(p+pin).then(function(h){
+    if(!user){user={p:p,h:h};localStorage.setItem('wallet2-user',JSON.stringify(user))}
+    else if(user.h!==h){alert('الرقم أو الرقم السري غلط');return}
+    $('login').hidden=true;$('home').hidden=false;show();
+  });
+}
+function reset(){
+  if(confirm('دا بيمسح الحساب والرصيد وكل العمليات. متأكد؟')){localStorage.removeItem('wallet2-user');localStorage.removeItem('wallet2-ops');location.reload()}
+}
+function total(){return ops.reduce(function(s,o){return s+o.v},0)}
+function money(v){return (v/100).toFixed(2)}
+function show(){
+  $('who').textContent=user.p;$('bal').textContent=money(total());
+  $('list').innerHTML='';
+  ops.slice().reverse().forEach(function(o){
+    var li=document.createElement('li'),a=document.createElement('span'),d=document.createElement('small'),b=document.createElement('b');
+    a.textContent=o.n;d.textContent=o.d;a.appendChild(d);
+    b.textContent=(o.v>0?'+':'-')+money(Math.abs(o.v));b.dir='ltr';b.style.color=o.v>0?'#0f766e':'#b45309';
+    li.appendChild(a);li.appendChild(b);$('list').appendChild(li);
+  });
+}
+function op(sign){
+  var raw=digits($('amt').value),v=Math.round(Number(raw)*100),name='إيداع';
+  if(!/^\d+(\.\d{1,2})?$/.test(raw)||v<=0){alert('اكتب مبلغ صحيح');return}
+  if(sign<0){
+    var to=phone($('to').value);
+    if(!to||to===user.p){alert('اكتب رقم مستلم صحيح');return}
+    if(v>total()){alert('الرصيد ما يكفي');return}
+    if(!confirm('تحويل '+money(v)+' إلى '+to+'؟ (تجريبي)'))return;
+    name='تحويل إلى '+to;
+  }
+  ops.push({v:sign*v,n:name,d:new Date().toLocaleString('en-GB')});
+  localStorage.setItem('wallet2-ops',JSON.stringify(ops));
+  $('amt').value='';$('to').value='';show();
+}
+$('title').textContent=user?'أدخل رقمك والرقم السري':'إنشاء حساب جديد';
+$('reset').hidden=!user;
+$('login').hidden=false;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
